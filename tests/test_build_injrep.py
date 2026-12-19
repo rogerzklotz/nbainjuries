@@ -4,9 +4,10 @@ from datetime import datetime
 from pathlib import Path
 
 from nbainjuries import injury
-from nbainjuries._constants import expected_cols
+from nbainjuries._constants import (expected_cols, expected_cols1819, expected_cols1920_a, cols_params1819,
+                                    cols_params1920_a, rowgap_params1819)
 from nbainjuries._exceptions import DataValidationError
-from nbainjuries._util import _build_injrep
+from nbainjuries._util import _build_injrep, _early_layout
 
 FIXTURES = Path(__file__).parent / 'fixtures'
 ROWGAP = 18.0
@@ -169,8 +170,106 @@ class buildinjrep_test(unittest.TestCase):
             _build_injrep([_firstpage(_player(83.8, 'Davis, Anthony', 'Out', 'Rest'))], 2, ROWGAP)
 
 
+def _earlyline(expcols, top, **cells):
+    """One printed line of an early layout: its cells by column name."""
+    return [{'top': top if cells.get(col) else 0.0, 'text': cells.get(col, '')} for col in expcols]
+
+
+def _earlyrecords(expcols, rowgap, *lines):
+    header = [{'top': 60.0, 'text': col} for col in expcols]
+    df = _build_injrep([_page(header, *lines)], 1, rowgap, expcols)
+    return json.loads(df.to_json(orient='records'))
+
+
+class earlylayouts_test(unittest.TestCase):
+    """Rows of the layouts printed before expected_cols: 2018-19 (1819) and early 2019-20 (1920_a)."""
+
+    def test_1819_keeps_category_and_previous_status(self):
+        records = _earlyrecords(expected_cols1819, rowgap_params1819, _earlyline(
+            expected_cols1819, 79.0, **{'Game Date': '12/26/2018', 'Game Time': '07:00 (ET)', 'Matchup': 'PHX@ORL',
+                                        'Team': 'Phoenix Suns', 'Player Name': 'Crawford, Jamal',
+                                        'Category': 'Injury/Illness', 'Reason': 'Sore left knee',
+                                        'Current Status': 'Out', 'Previous Status': 'Available'}))
+        self.assertEqual(records, [
+            {'Game Date': '12/26/2018', 'Game Time': '07:00 (ET)', 'Matchup': 'PHX@ORL', 'Team': 'Phoenix Suns',
+             'Player Name': 'Crawford, Jamal', 'Category': 'Injury/Illness', 'Reason': 'Sore left knee',
+             'Current Status': 'Out', 'Previous Status': 'Available'},
+        ])
+
+    def test_1819_wrapped_team_name_stays_in_its_row(self):
+        records = _earlyrecords(
+            expected_cols1819, rowgap_params1819,
+            _earlyline(expected_cols1819, 97.0, **{'Team': 'Minnesota', 'Player Name': 'Rose, Derrick',
+                                                   'Category': 'Injury/Illness', 'Reason': 'Sore Left Ankle',
+                                                   'Current Status': 'Questionable', 'Previous Status': '-'}),
+            _earlyline(expected_cols1819, 105.0, Team='Timberwolves'),
+            _earlyline(expected_cols1819, 115.0, **{'Player Name': 'Teague, Jeff', 'Category': 'Injury/Illness',
+                                                    'Reason': 'Left Ankle Inflammation', 'Current Status': 'Out',
+                                                    'Previous Status': '-'}),
+        )
+        self.assertEqual([(r['Team'], r['Player Name']) for r in records], [
+            ('Minnesota Timberwolves', 'Rose, Derrick'),
+            ('Minnesota Timberwolves', 'Teague, Jeff'),
+        ])
+
+    def test_1819_team_rows_sit_under_category(self):
+        records = _earlyrecords(
+            expected_cols1819, rowgap_params1819,
+            _earlyline(expected_cols1819, 79.0, **{'Game Date': '12/27/2018', 'Game Time': '08:00 (ET)',
+                                                   'Matchup': 'BOS@HOU', 'Team': 'Boston Celtics',
+                                                   'Category': 'NOT YET SUBMITTED'}),
+            _earlyline(expected_cols1819, 97.0, Team='Houston Rockets', Category='ALL PLAYERS AVAILABLE'),
+        )
+        self.assertEqual([(r['Team'], r['Player Name'], r['Category'], r['Reason']) for r in records], [
+            ('Boston Celtics', None, 'NOT YET SUBMITTED', None),
+            ('Houston Rockets', None, 'ALL PLAYERS AVAILABLE', None),
+        ])
+
+    def test_1920a_team_rows_sit_under_reason(self):
+        records = _earlyrecords(
+            expected_cols1920_a, 11.0,
+            _earlyline(expected_cols1920_a, 79.0, **{'Game Date': '11/16/2019', 'Game Time': '07:00 (ET)',
+                                                     'Matchup': 'BKN@CHI', 'Team': 'Brooklyn Nets',
+                                                     'Reason': 'NOT YET SUBMITTED'}),
+            _earlyline(expected_cols1920_a, 97.0, **{'Team': 'Chicago Bulls', 'Player Name': 'Porter Jr., Otto',
+                                                     'Reason': 'Injury/Illness - Left Foot Sprain',
+                                                     'Current Status': 'Out', 'Previous Status': '-'}),
+        )
+        self.assertEqual([(r['Team'], r['Player Name'], r['Reason'], r['Previous Status']) for r in records], [
+            ('Brooklyn Nets', None, 'NOT YET SUBMITTED', None),
+            ('Chicago Bulls', 'Porter Jr., Otto', 'Injury/Illness - Left Foot Sprain', '-'),
+        ])
+
+    def test_raises_on_a_team_row_text_outside_its_column(self):
+        with self.assertRaises(DataValidationError):
+            _earlyrecords(expected_cols1819, rowgap_params1819, _earlyline(
+                expected_cols1819, 79.0, **{'Game Date': '12/27/2018', 'Game Time': '08:00 (ET)',
+                                            'Matchup': 'BOS@HOU', 'Team': 'Boston Celtics',
+                                            'Reason': 'NOT YET SUBMITTED'}))
+
+    def test_early_layout_is_read_from_the_header_on_page_one(self):
+        header1819 = ('Injury Report: 12/26/18 01:30 PM\nGame Date Game Time Matchup Team Player Name Category Reason '
+                      'Current Status Previous Status\n12/26/2018 07:00 (ET) PHX@ORL Orlando Magic')
+        header1920_a = ('Injury Report: 11/15/19 05:30 PM\nGame Date Game Time Matchup Team Player Name Reason '
+                        'Current Status Previous Status\n11/15/2019 07:00 (ET) DET@CHA Charlotte Hornets')
+        header_now = ('Injury Report: 01/15/20 05:30 PM\nGame Date Game Time Matchup Team Player Name Current Status '
+                      'Reason\n01/15/2020 07:00 (ET) BKN@PHI Brooklyn Nets')
+        self.assertEqual(_early_layout(header1819)[0], expected_cols1819)
+        self.assertEqual(_early_layout(header1819)[2], cols_params1819)
+        self.assertEqual(_early_layout(header1920_a)[0], expected_cols1920_a)
+        self.assertEqual(_early_layout(header1920_a)[2], cols_params1920_a)
+        self.assertIsNone(_early_layout(header_now))
+
+
 def _report(timestamp):
     return injury.get_reportdata(timestamp, local=True, localdir=str(FIXTURES), return_df=True)
+
+
+def _rowof(df, player):
+    rows = df.loc[df['Player Name'] == player].to_dict(orient='records')
+    if len(rows) != 1:
+        raise AssertionError(f'{player}: {len(rows)} rows')
+    return rows[0]
 
 
 def _reasonof(df, player):
@@ -217,6 +316,54 @@ class reportfixtures_test(unittest.TestCase):
         self.assertIn(('GSW@LAC', 'Golden State Warriors'), list(zip(unsubmitted['Matchup'], unsubmitted['Team'])))
         self.assertIn(('GSW@LAC', 'LA Clippers'), list(zip(unsubmitted['Matchup'], unsubmitted['Team'])))
         self.assertTrue(unsubmitted['Player Name'].isna().all())
+
+    def test_20181226_1819_layout_keeps_every_printed_column(self):
+        df = _report(datetime(2018, 12, 26, 13, 0))
+        self.assertEqual(list(df.columns), expected_cols1819)
+        self.assertEqual(len(df), 89)
+        self.assertEqual(_rowof(df, 'Crawford, Jamal'), {
+            'Game Date': '12/26/2018', 'Game Time': '07:00 (ET)', 'Matchup': 'PHX@ORL', 'Team': 'Phoenix Suns',
+            'Player Name': 'Crawford, Jamal', 'Category': 'Injury/Illness', 'Reason': 'Sore left knee',
+            'Current Status': 'Out', 'Previous Status': 'Available'})
+        len_alex = _rowof(df, 'Len, Alex')
+        self.assertEqual((len_alex['Reason'], len_alex['Current Status'], len_alex['Previous Status']),
+                         ('Back strain', 'Doubtful', 'Questionable'))
+        caupain = _rowof(df, 'Caupain, Troy')
+        self.assertEqual((caupain['Category'], caupain['Reason'], caupain['Previous Status']),
+                         ('G League Team', '-', '-'))
+        unsubmitted = df.loc[df['Category'] == 'NOT YET SUBMITTED']
+        self.assertEqual(len(unsubmitted), 10)
+        self.assertIn(('BOS@HOU', 'Boston Celtics'), list(zip(unsubmitted['Matchup'], unsubmitted['Team'])))
+        self.assertTrue(unsubmitted[['Player Name', 'Reason', 'Current Status']].isna().all().all())
+
+    def test_20181226_1819_wrapped_team_name_and_a_team_with_nobody_listed(self):
+        df = _report(datetime(2018, 12, 26, 20, 0))
+        self.assertEqual(len(df), 114)
+        self.assertEqual(_rowof(df, 'Rose, Derrick')['Team'], 'Minnesota Timberwolves')
+        self.assertEqual(_rowof(df, 'Teague, Jeff')['Team'], 'Minnesota Timberwolves')
+        available = df.loc[df['Category'] == 'ALL PLAYERS AVAILABLE']
+        self.assertEqual(available['Team'].tolist(), ['Portland Trail Blazers'])
+        self.assertTrue(available['Player Name'].isna().all())
+
+    def test_20190410_1819_wrapped_reason(self):
+        df = _report(datetime(2019, 4, 10, 17, 0))
+        self.assertEqual(len(df), 106)
+        lavine = _rowof(df, 'LaVine, Zach')
+        self.assertEqual((lavine['Category'], lavine['Reason'], lavine['Current Status']),
+                         ('Injury/Illness', 'Thigh contusion - right and Patellar tendinitis - right', 'Out'))
+
+    def test_20191115_1920a_layout_keeps_previous_status(self):
+        df = _report(datetime(2019, 11, 15, 17, 0))
+        self.assertEqual(list(df.columns), expected_cols1920_a)
+        self.assertEqual(len(df), 139)
+        self.assertEqual(_rowof(df, 'Batum, Nicolas'), {
+            'Game Date': '11/15/2019', 'Game Time': '07:00 (ET)', 'Matchup': 'DET@CHA', 'Team': 'Charlotte Hornets',
+            'Player Name': 'Batum, Nicolas', 'Reason': 'Injury/Illness - Fractured Third Finger, Left Hand',
+            'Current Status': 'Out', 'Previous Status': '-'})
+        isaac = _rowof(df, 'Isaac, Jonathan')
+        self.assertEqual((isaac['Reason'], isaac['Current Status'], isaac['Previous Status']),
+                         ('Injury/Illness - Right ankle; Sprain', 'Questionable', 'Available'))
+        self.assertEqual(int((df['Reason'] == 'NOT YET SUBMITTED').sum()), 7)
 
 
 if __name__ == '__main__':
