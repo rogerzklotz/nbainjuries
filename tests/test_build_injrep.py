@@ -4,8 +4,8 @@ from datetime import datetime
 from pathlib import Path
 
 from nbainjuries import injury
-from nbainjuries._constants import (expected_cols, expected_cols1819, expected_cols1920_a, cols_params1819,
-                                    cols_params1920_a, rowgap_params1819)
+from nbainjuries._constants import (expected_cols, expected_cols1819, expected_cols1920_a, expected_cols1920_b,
+                                    cols_params1819, cols_params1920_a, cols_params1920_b, rowgap_params1819)
 from nbainjuries._exceptions import DataValidationError
 from nbainjuries._util import _build_injrep, _early_layout
 
@@ -182,7 +182,7 @@ def _earlyrecords(expcols, rowgap, *lines):
 
 
 class earlylayouts_test(unittest.TestCase):
-    """Rows of the layouts printed before expected_cols: 2018-19 (1819) and early 2019-20 (1920_a)."""
+    """Rows of the layouts printed before expected_cols: 2018-19 (1819) and early 2019-20 (1920_a, 1920_b)."""
 
     def test_1819_keeps_category_and_previous_status(self):
         records = _earlyrecords(expected_cols1819, rowgap_params1819, _earlyline(
@@ -252,12 +252,16 @@ class earlylayouts_test(unittest.TestCase):
                       'Current Status Previous Status\n12/26/2018 07:00 (ET) PHX@ORL Orlando Magic')
         header1920_a = ('Injury Report: 11/15/19 05:30 PM\nGame Date Game Time Matchup Team Player Name Reason '
                         'Current Status Previous Status\n11/15/2019 07:00 (ET) DET@CHA Charlotte Hornets')
+        header1920_b = ('Injury Report: 11/27/19 08:30 PM\nGame Date Game Time Matchup Team Player Name Current Status '
+                        'Reason Previous Status\n11/27/2019 07:00 (ET) BKN@BOS Boston Celtics')
         header_now = ('Injury Report: 01/15/20 05:30 PM\nGame Date Game Time Matchup Team Player Name Current Status '
                       'Reason\n01/15/2020 07:00 (ET) BKN@PHI Brooklyn Nets')
         self.assertEqual(_early_layout(header1819)[0], expected_cols1819)
         self.assertEqual(_early_layout(header1819)[2], cols_params1819)
         self.assertEqual(_early_layout(header1920_a)[0], expected_cols1920_a)
         self.assertEqual(_early_layout(header1920_a)[2], cols_params1920_a)
+        self.assertEqual(_early_layout(header1920_b)[0], expected_cols1920_b)
+        self.assertEqual(_early_layout(header1920_b)[2], cols_params1920_b)
         self.assertIsNone(_early_layout(header_now))
 
 
@@ -364,6 +368,18 @@ class reportfixtures_test(unittest.TestCase):
         self.assertEqual((isaac['Reason'], isaac['Current Status'], isaac['Previous Status']),
                          ('Injury/Illness - Right ankle; Sprain', 'Questionable', 'Available'))
         self.assertEqual(int((df['Reason'] == 'NOT YET SUBMITTED').sum()), 7)
+
+    def test_20191127_1920b_layout_prints_current_status_before_reason(self):
+        df = _report(datetime(2019, 11, 27, 20, 0))
+        self.assertEqual(list(df.columns), expected_cols1920_b)
+        self.assertEqual(len(df), 157)
+        self.assertEqual(_rowof(df, 'Theis, Daniel'), {
+            'Game Date': '11/27/2019', 'Game Time': '07:00 (ET)', 'Matchup': 'BKN@BOS', 'Team': 'Boston Celtics',
+            'Player Name': 'Theis, Daniel', 'Current Status': 'Available',
+            'Reason': 'Injury/Illness - Illness; Illness', 'Previous Status': 'Questionable'})
+        fall = _rowof(df, 'Fall, Tacko')
+        self.assertEqual((fall['Current Status'], fall['Reason'], fall['Previous Status']),
+                         ('Out', 'G League - Two-Way', '-'))
 
 
 if __name__ == '__main__':

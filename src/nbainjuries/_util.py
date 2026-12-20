@@ -51,6 +51,8 @@ _EARLY_LAYOUTS = [
      _constants.rowgap_params1819),
     (_constants.expected_cols1920_a, _constants.area_params1920_a, _constants.cols_params1920_a,
      _constants.rowgap_params1920_a),
+    (_constants.expected_cols1920_b, _constants.area_params1920_b, _constants.cols_params1920_b,
+     _constants.rowgap_params1920_b),
 ]
 
 

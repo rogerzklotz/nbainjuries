@@ -6,10 +6,12 @@ requestheaders = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Apple
 urlstem_injreppdf = 'https://ak-static.cms.nba.com/referee/injury/Injury-Report_*.pdf'
 
 expected_cols = ['Game Date', 'Game Time', 'Matchup', 'Team', 'Player Name', 'Current Status', 'Reason']
-# columns of the layouts printed before expected_cols: 18-19 season, then the start of 19-20
+# columns of the layouts printed before expected_cols: 18-19 season, then the start of 19-20 in two orders
 expected_cols1819 = ['Game Date', 'Game Time', 'Matchup', 'Team', 'Player Name', 'Category', 'Reason', 'Current Status',
                      'Previous Status']
 expected_cols1920_a = ['Game Date', 'Game Time', 'Matchup', 'Team', 'Player Name', 'Reason', 'Current Status',
+                       'Previous Status']
+expected_cols1920_b = ['Game Date', 'Game Time', 'Matchup', 'Team', 'Player Name', 'Current Status', 'Reason',
                        'Previous Status']
 
 # tabula dimensions for area and columns
@@ -25,6 +27,9 @@ area_params1819 = area_params2223_a
 cols_params1819 = [66.6, 119.3, 171.9, 262.1, 374.9, 487.7, 600.4, 713.2]
 area_params1920_a = area_params2223_a
 cols_params1920_a = [75.1, 136.2, 197.3, 302.1, 433.1, 564.1, 695.0]
+# 1920_a with Current Status and Reason swapped, each column where 1920_a's sits
+area_params1920_b = area_params1920_a
+cols_params1920_b = cols_params1920_a
 # after Injury-Report_2023-05-02_05PM, for remainder of 22-23
 area_params2223_b = [73.14440731048583, 1.7891566230775788, 530.9547264480591, 841.6342937995912]
 cols_params2223_b = [113.34753324050922, 190.17547185440083, 259.6363478614809, 415.39710011978167, 576.4200399543764,
@@ -44,6 +49,7 @@ cols_params2526 = cols_params2425
 # first and 10 above the next row's
 rowgap_params1819 = 9.0
 rowgap_params1920_a = 11.0
+rowgap_params1920_b = rowgap_params1920_a
 rowgap_params2223_a = 11.0
 rowgap_params2223_b = 18.0
 rowgap_params2324 = 18.0
