@@ -6,6 +6,11 @@ requestheaders = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Apple
 urlstem_injreppdf = 'https://ak-static.cms.nba.com/referee/injury/Injury-Report_*.pdf'
 
 expected_cols = ['Game Date', 'Game Time', 'Matchup', 'Team', 'Player Name', 'Current Status', 'Reason']
+# columns of the layouts printed before expected_cols: 18-19 season, then the start of 19-20
+expected_cols1819 = ['Game Date', 'Game Time', 'Matchup', 'Team', 'Player Name', 'Category', 'Reason', 'Current Status',
+                     'Previous Status']
+expected_cols1920_a = ['Game Date', 'Game Time', 'Matchup', 'Team', 'Player Name', 'Reason', 'Current Status',
+                       'Previous Status']
 
 # tabula dimensions for area and columns
 # area params [top (y1), left(x1), bottom (y1+height), right (x1+width)]
@@ -14,6 +19,12 @@ expected_cols = ['Game Date', 'Game Time', 'Matchup', 'Team', 'Player Name', 'Cu
 area_params2223_a = [34.99559288024902, -0.9998814239502193, 566.508092880249, 843.1051185760498]
 cols_params2223_a = [83.5684935760498, 157.24349357604981, 230.9184935760498, 360.3759935760498, 483.5184935760498,
                      590.8734935760498]
+# 18-19 and the start of 19-20 - the page of 2223_a with other columns, each boundary 6 left of where its column's
+# text starts
+area_params1819 = area_params2223_a
+cols_params1819 = [66.6, 119.3, 171.9, 262.1, 374.9, 487.7, 600.4, 713.2]
+area_params1920_a = area_params2223_a
+cols_params1920_a = [75.1, 136.2, 197.3, 302.1, 433.1, 564.1, 695.0]
 # after Injury-Report_2023-05-02_05PM, for remainder of 22-23
 area_params2223_b = [73.14440731048583, 1.7891566230775788, 530.9547264480591, 841.6342937995912]
 cols_params2223_b = [113.34753324050922, 190.17547185440083, 259.6363478614809, 415.39710011978167, 576.4200399543764,
@@ -29,6 +40,10 @@ cols_params2526 = cols_params2425
 # row gap params - the largest gap between the tops of consecutive printed lines of one row
 # A row's wrapped Reason lines sit around its Player Name line, closer together than the gap between rows
 # Measured over 305 reports: 2223_a lines of a row 4 apart, rows 18-19 apart; later layouts 7 or 14 apart, rows 22-23
+# Measured over 5 reports: 1920_a as 2223_a; 1819 also wraps a long Team name, its second line 8 below the row's
+# first and 10 above the next row's
+rowgap_params1819 = 9.0
+rowgap_params1920_a = 11.0
 rowgap_params2223_a = 11.0
 rowgap_params2223_b = 18.0
 rowgap_params2324 = 18.0

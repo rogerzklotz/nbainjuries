@@ -3,8 +3,8 @@ import pandas as pd
 import PyPDF2
 from io import BytesIO
 from ._exceptions import URLRetrievalError, LocalRetrievalError
-from ._util import _build_injrep, _validate_headers, _pagect_localpdf
-from ._constants import requestheaders, rowgap_params2526
+from ._util import _build_injrep, _validate_headers, _pagect_localpdf, _headtext_localpdf, _early_layout
+from ._constants import requestheaders, rowgap_params2526, expected_cols
 import asyncio
 import aiohttp
 from aiohttp import ClientSession
@@ -70,6 +70,13 @@ async def extract_irurl_async(filepath: str | PathLike, session: ClientSession, 
     pdf_reader = PyPDF2.PdfReader(BytesIO(pdf_content))
     pdf_numpgs = len(pdf_reader.pages)
 
+    # A layout printed before expected_cols is read with its own columns and dimensions, whatever was passed
+    expcols = expected_cols
+    early = _early_layout(pdf_reader.pages[0].extract_text())
+    if early is not None:
+        expcols, area_headpg, cols_headpg, rowgap = early
+        area_otherpgs, cols_otherpgs = area_headpg, cols_headpg
+
     if area_otherpgs is None:
         area_otherpgs = area_headpg
     if cols_otherpgs is None:
@@ -87,7 +94,7 @@ async def extract_irurl_async(filepath: str | PathLike, session: ClientSession, 
                                                   columns=cols_otherpgs, pages='2-' + str(pdf_numpgs),
                                                   output_format='json')
     # Processing
-    return _build_injrep(tables_headpg + tables_otherpgs, pdf_numpgs, rowgap)
+    return _build_injrep(tables_headpg + tables_otherpgs, pdf_numpgs, rowgap, expcols)
 
 
 async def extract_irlocal_async(filepath: str | PathLike, area_headpg: list, cols_headpg: list,
@@ -99,6 +106,13 @@ async def extract_irlocal_async(filepath: str | PathLike, area_headpg: list, col
         raise LocalRetrievalError(filepath, e_gen)
         ## potential logging
         # archive FileNotFoundError(f'Could not open {str(filepath)} due to {e_gen}.')
+
+    # A layout printed before expected_cols is read with its own columns and dimensions, whatever was passed
+    expcols = expected_cols
+    early = _early_layout(await asyncio.to_thread(_headtext_localpdf, filepath))
+    if early is not None:
+        expcols, area_headpg, cols_headpg, rowgap = early
+        area_otherpgs, cols_otherpgs = area_headpg, cols_headpg
 
     if area_otherpgs is None:
         area_otherpgs = area_headpg
@@ -115,5 +129,5 @@ async def extract_irlocal_async(filepath: str | PathLike, area_headpg: list, col
                                                   columns=cols_otherpgs, pages='2-' + str(pdf_numpgs),
                                                   output_format='json')
     # Processing
-    return _build_injrep(tables_headpg + tables_otherpgs, pdf_numpgs, rowgap)
+    return _build_injrep(tables_headpg + tables_otherpgs, pdf_numpgs, rowgap, expcols)
 

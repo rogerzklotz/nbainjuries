@@ -5,8 +5,8 @@ import PyPDF2
 from io import BytesIO
 import requests
 from ._exceptions import URLRetrievalError, LocalRetrievalError
-from ._util import _build_injrep, _validate_headers, _pagect_localpdf
-from ._constants import requestheaders, rowgap_params2526
+from ._util import _build_injrep, _validate_headers, _pagect_localpdf, _headtext_localpdf, _early_layout
+from ._constants import requestheaders, rowgap_params2526, expected_cols
 
 
 def validate_injrepurl(filepath: str | PathLike, **kwargs) -> requests.Response:
@@ -42,6 +42,13 @@ def extract_injrepurl(filepath: str | PathLike, area_headpg: list, cols_headpg: 
     pdf_reader = PyPDF2.PdfReader(BytesIO(pdf_content))
     pdf_numpgs = len(pdf_reader.pages)
 
+    # A layout printed before expected_cols is read with its own columns and dimensions, whatever was passed
+    expcols = expected_cols
+    early = _early_layout(pdf_reader.pages[0].extract_text())
+    if early is not None:
+        expcols, area_headpg, cols_headpg, rowgap = early
+        area_otherpgs, cols_otherpgs = area_headpg, cols_headpg
+
     if area_otherpgs is None:
         area_otherpgs = area_headpg
     if cols_otherpgs is None:
@@ -57,7 +64,7 @@ def extract_injrepurl(filepath: str | PathLike, area_headpg: list, cols_headpg: 
                                           area=area_otherpgs, columns=cols_otherpgs, pages='2-' + str(pdf_numpgs),
                                           output_format='json')
     # Processing
-    return _build_injrep(tables_headpg + tables_otherpgs, pdf_numpgs, rowgap)
+    return _build_injrep(tables_headpg + tables_otherpgs, pdf_numpgs, rowgap, expcols)
 
 
 def extract_injreplocal(filepath: str | PathLike, area_headpg: list, cols_headpg: list,
@@ -68,6 +75,13 @@ def extract_injreplocal(filepath: str | PathLike, area_headpg: list, cols_headpg
     except (FileNotFoundError, PermissionError) as e_gen:
         raise LocalRetrievalError(filepath, e_gen)
         # archive FileNotFoundError(f'Could not open {str(filepath)} due to {e_gen}.')
+
+    # A layout printed before expected_cols is read with its own columns and dimensions, whatever was passed
+    expcols = expected_cols
+    early = _early_layout(_headtext_localpdf(filepath))
+    if early is not None:
+        expcols, area_headpg, cols_headpg, rowgap = early
+        area_otherpgs, cols_otherpgs = area_headpg, cols_headpg
 
     if area_otherpgs is None:
         area_otherpgs = area_headpg
@@ -83,5 +97,5 @@ def extract_injreplocal(filepath: str | PathLike, area_headpg: list, cols_headpg
         tables_otherpgs = tabula.read_pdf(filepath, stream=True, area=area_otherpgs,
                                           columns=cols_otherpgs, pages='2-' + str(pdf_numpgs), output_format='json')
     # Processing
-    return _build_injrep(tables_headpg + tables_otherpgs, pdf_numpgs, rowgap)
+    return _build_injrep(tables_headpg + tables_otherpgs, pdf_numpgs, rowgap, expcols)
 
