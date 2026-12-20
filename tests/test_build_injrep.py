@@ -5,7 +5,8 @@ from pathlib import Path
 
 from nbainjuries import injury
 from nbainjuries._constants import (expected_cols, expected_cols1819, expected_cols1920_a, expected_cols1920_b,
-                                    cols_params1819, cols_params1920_a, cols_params1920_b, rowgap_params1819)
+                                    expected_cols1920_c, cols_params1819, cols_params1920_a, cols_params1920_b,
+                                    cols_params1920_c, rowgap_params1819, rowgap_params1920_c)
 from nbainjuries._exceptions import DataValidationError
 from nbainjuries._util import _build_injrep, _early_layout
 
@@ -128,12 +129,24 @@ class buildinjrep_test(unittest.TestCase):
             'Injury/Illness - Left Knee; Injury recovery',
         ])
 
-    def test_raises_on_two_names_in_one_row(self):
+    def test_raises_on_two_players_in_one_row(self):
         with self.assertRaises(DataValidationError):
             _records(_firstpage(
                 _player(83.8, 'Davis, Anthony', 'Out', 'Rest'),
                 _player(90.8, 'Irving, Kyrie', 'Out', 'Rest'),
             ))
+
+    def test_twolinename_joins_the_lines_around_the_status(self):
+        records = _records(_firstpage(
+            _player(83.8, 'Weatherspoon,', ''),
+            _player(87.8, '', 'Out', 'G League - Two-Way'),
+            _player(91.8, 'Quinndary', ''),
+            _player(109.8, 'White, Derrick', 'Out', 'Rest'),
+        ), rowgap=9.0)
+        self.assertEqual([(r['Player Name'], r['Current Status'], r['Reason']) for r in records], [
+            ('Weatherspoon, Quinndary', 'Out', 'G League - Two-Way'),
+            ('White, Derrick', 'Out', 'Rest'),
+        ])
 
     def test_raises_on_a_nameless_line_mid_page(self):
         with self.assertRaises(DataValidationError):
@@ -182,7 +195,7 @@ def _earlyrecords(expcols, rowgap, *lines):
 
 
 class earlylayouts_test(unittest.TestCase):
-    """Rows of the layouts printed before expected_cols: 2018-19 (1819) and early 2019-20 (1920_a, 1920_b)."""
+    """Rows of the layouts printed before expected_cols: 2018-19 (1819) and early 2019-20 (1920_a, 1920_b, 1920_c)."""
 
     def test_1819_keeps_category_and_previous_status(self):
         records = _earlyrecords(expected_cols1819, rowgap_params1819, _earlyline(
@@ -254,6 +267,8 @@ class earlylayouts_test(unittest.TestCase):
                         'Current Status Previous Status\n11/15/2019 07:00 (ET) DET@CHA Charlotte Hornets')
         header1920_b = ('Injury Report: 11/27/19 08:30 PM\nGame Date Game Time Matchup Team Player Name Current Status '
                         'Reason Previous Status\n11/27/2019 07:00 (ET) BKN@BOS Boston Celtics')
+        header1920_c = ('Injury Report: 12/16/19 08:30 PM\nGame Date Game Time Matchup Team Player Name Current Status '
+                        'Reason Previous Status Previous Reason\n12/16/2019 07:00 (ET) WAS@DET Detroit Pistons')
         header_now = ('Injury Report: 01/15/20 05:30 PM\nGame Date Game Time Matchup Team Player Name Current Status '
                       'Reason\n01/15/2020 07:00 (ET) BKN@PHI Brooklyn Nets')
         self.assertEqual(_early_layout(header1819)[0], expected_cols1819)
@@ -262,6 +277,9 @@ class earlylayouts_test(unittest.TestCase):
         self.assertEqual(_early_layout(header1920_a)[2], cols_params1920_a)
         self.assertEqual(_early_layout(header1920_b)[0], expected_cols1920_b)
         self.assertEqual(_early_layout(header1920_b)[2], cols_params1920_b)
+        self.assertEqual(_early_layout(header1920_c)[0], expected_cols1920_c)
+        self.assertEqual(_early_layout(header1920_c)[2], cols_params1920_c)
+        self.assertEqual(_early_layout(header1920_c)[3], rowgap_params1920_c)
         self.assertIsNone(_early_layout(header_now))
 
 
@@ -380,6 +398,28 @@ class reportfixtures_test(unittest.TestCase):
         fall = _rowof(df, 'Fall, Tacko')
         self.assertEqual((fall['Current Status'], fall['Reason'], fall['Previous Status']),
                          ('Out', 'G League - Two-Way', '-'))
+
+    def test_20191216_1920c_layout_keeps_previous_reason_and_a_wrapped_player_name(self):
+        df = _report(datetime(2019, 12, 16, 20, 0))
+        self.assertEqual(list(df.columns), expected_cols1920_c)
+        self.assertEqual(len(df), 127)
+        self.assertEqual(_rowof(df, 'Drummond, Andre'), {
+            'Game Date': '12/16/2019', 'Game Time': '07:00 (ET)', 'Matchup': 'WAS@DET', 'Team': 'Detroit Pistons',
+            'Player Name': 'Drummond, Andre', 'Current Status': 'Out',
+            'Reason': 'Injury/Illness - Left Eye; Inflammation', 'Previous Status': 'Questionable',
+            'Previous Reason': 'Injury/Illness - Left Eye; Inflammation'})
+        weatherspoon = _rowof(df, 'Weatherspoon, Quinndary')
+        self.assertEqual((weatherspoon['Team'], weatherspoon['Current Status'], weatherspoon['Reason']),
+                         ('San Antonio Spurs', 'Out', 'G League - Two-Way'))
+        self.assertEqual(int((df['Reason'] == 'NOT YET SUBMITTED').sum()), 1)
+
+    def test_20191217_1920c_wrapped_team_name_stays_in_its_row(self):
+        df = _report(datetime(2019, 12, 17, 20, 0))
+        self.assertEqual(len(df), 139)
+        self.assertEqual(_rowof(df, 'Layman, Jake')['Team'], 'Minnesota Timberwolves')
+        martin = _rowof(df, 'Martin, Kelan')
+        self.assertEqual((martin['Team'], martin['Current Status'], martin['Reason']),
+                         ('Minnesota Timberwolves', 'Out', 'G League - Two-Way'))
 
 
 if __name__ == '__main__':

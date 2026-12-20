@@ -53,6 +53,8 @@ _EARLY_LAYOUTS = [
      _constants.rowgap_params1920_a),
     (_constants.expected_cols1920_b, _constants.area_params1920_b, _constants.cols_params1920_b,
      _constants.rowgap_params1920_b),
+    (_constants.expected_cols1920_c, _constants.area_params1920_c, _constants.cols_params1920_c,
+     _constants.rowgap_params1920_c),
 ]
 
 
@@ -60,13 +62,12 @@ def _early_layout(headpg_text: str) -> tuple | None:
     """
     The layout a report printed before expected_cols is read with, told by the header line on its first page:
     (columns, area, column boundaries, row gap). None for a report whose first page prints no such header.
+    One layout's header can begin with another's, so the longest header printed is the report's.
     :param headpg_text: text of the first pg of the pdf
     """
     printed = ''.join(_normalize_cols([headpg_text]))
-    for layout in _EARLY_LAYOUTS:
-        if ''.join(_normalize_cols(layout[0])) in printed:
-            return layout
-    return None
+    printed_layouts = [layout for layout in _EARLY_LAYOUTS if ''.join(_normalize_cols(layout[0])) in printed]
+    return max(printed_layouts, key=lambda layout: len(''.join(layout[0])), default=None)
 
 
 _FFILL_COLS = ['Game Date', 'Game Time', 'Matchup', 'Team']
@@ -78,7 +79,8 @@ def _build_injrep(tables: list, numpgs: int, rowgap: float, expcols: list = _con
     """
     Rebuild the report's rows from where each printed line sits on the page. A row's wrapped Reason lines sit
     around its Player Name line, closer together than the gap between rows, so consecutive lines no more than
-    rowgap apart belong to one row. A line that cannot be placed raises rather than joining a neighbour's row.
+    rowgap apart belong to one row. A row prints one Current Status; a Player Name wrapped onto two lines sits
+    around it. A line that cannot be placed raises rather than joining a neighbour's row.
     :param tables: tabula tables read with output_format='json', one per page, in page order
     :param numpgs: number of pages in the pdf
     :param rowgap: largest gap between the tops of consecutive lines of one row (_constants.rowgap_params*)
@@ -91,14 +93,15 @@ def _build_injrep(tables: list, numpgs: int, rowgap: float, expcols: list = _con
         raise DataValidationError("No text found on page 1.")
     _validate_headers(pd.DataFrame(columns=pages[0][0][1]), expcols)
     idx_player = expcols.index('Player Name')
+    idx_status = expcols.index('Current Status')
     idx_reason = expcols.index('Reason')
 
     records = []
     for pgnum, lines in enumerate(pages, start=1):
         rowlines = [line for line in lines if not _is_headerline(line[1], expcols)]
         for grpnum, group in enumerate(_group_lines(rowlines, rowgap)):
-            if sum(1 for _, texts in group if texts[idx_player]) > 1:
-                raise DataValidationError(f"Two player names in one row: {_describe_group(group, pgnum)}")
+            if sum(1 for _, texts in group if texts[idx_status]) > 1:
+                raise DataValidationError(f"Two players in one row: {_describe_group(group, pgnum)}")
             record = _group_record(group)
             if record[idx_player] is not None or _is_teamrow(record, expcols):
                 records.append(record)
